@@ -1,4 +1,10 @@
 {
+  "local": {
+    "display_name": "Local recording",
+    "brand_label": "LOCKIN",
+    "brand_text": "LOCAL EDIT",
+    "accent_color": "ffffff"
+  },
   "fixture": {
     "display_name": "Synthetic test video",
     "brand_label": "TEST",

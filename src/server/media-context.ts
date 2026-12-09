@@ -13,6 +13,6 @@ export const openLocalMedia = (): MediaContext => {
   return {
     projectRoot: mediaProjectRoot,
     dataDir,
-    store: openMediaStore(join(dataDir, "media.sqlite")),
+    store: openMediaStore(join(dataDir, "media.sqlite"), dataDir),
   }
 }

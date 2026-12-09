@@ -9,6 +9,7 @@ import {
   resolveSourcePath,
 } from "./media-files"
 import type { MediaContext } from "./media-routes"
+import { processingAllowed } from "./processing-permission"
 
 export const renderNext = async ({ store, dataDir, projectRoot }: MediaContext) => {
   const job = store.claim()
@@ -18,15 +19,15 @@ export const renderNext = async ({ store, dataDir, projectRoot }: MediaContext) 
   let hasAttemptDirectory = false
   try {
     const source = store.findSource(job.sourceId)
-    if (source?.origin !== "fixture" || source.permissionStatus !== "fixture_only") {
-      throw new Error("Only a verified synthetic fixture can be processed in this build.")
+    if (!source || !processingAllowed(dataDir, source)) {
+      throw new Error("Local editing permission is missing or has been revoked.")
     }
     if (rendererRevision() !== job.rendererRevision) {
       throw new Error("The renderer changed after this job was queued. Queue the clip again.")
     }
     const input = await resolveSourcePath(projectRoot, source.fileName, source.origin)
     if ((await hashFile(input)) !== source.sha256) {
-      throw new Error("The source video changed. Restore the original fixture.")
+      throw new Error("The source video changed. Register the current file again.")
     }
 
     const attemptDirectory = dirname(output)
@@ -43,7 +44,7 @@ export const renderNext = async ({ store, dataDir, projectRoot }: MediaContext) 
         "--output",
         output,
         "--streamer",
-        "fixture",
+        source.origin === "fixture" ? "fixture" : "local",
         `--hook=${job.hook}`,
         `--caption=${job.caption}`,
         "--start",
@@ -78,8 +79,10 @@ export const renderNext = async ({ store, dataDir, projectRoot }: MediaContext) 
     }
     const sha256 = await hashFile(output)
     if ((await hashFile(input)) !== source.sha256) {
-      throw new Error("The source changed during rendering. Restore the original fixture.")
+      throw new Error("The source changed during rendering. Register the current file again.")
     }
+    if (!processingAllowed(dataDir, source))
+      throw new Error("Local editing permission was revoked.")
     if (!store.complete(job, sha256, probe.durationSeconds)) {
       throw new Error("The render lease expired before completion.")
     }

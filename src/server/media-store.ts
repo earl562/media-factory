@@ -7,6 +7,7 @@ import {
   type RenderJob,
   type ReviewRecord,
 } from "../domain/media"
+import { processingAllowed } from "./processing-permission"
 
 export type ClaimedJob = RenderJob & { leaseId: string; rendererRevision: string }
 export type RenderArtifact = {
@@ -21,7 +22,7 @@ const jobFields =
 const leaseMs = 5 * 60_000
 const maxAttempts = 3
 
-export const openMediaStore = (file: string) => {
+export const openMediaStore = (file: string, permissionDir?: string) => {
   const db = new Database(file, { strict: true })
   try {
     db.run("PRAGMA busy_timeout = 5000")
@@ -178,7 +179,7 @@ export const openMediaStore = (file: string) => {
     queue: db.transaction((input: RenderInput, rendererRevision: string) => {
       const source = findSource(input.sourceId)
       if (!source) throw new MediaError(404, "Video source does not exist.")
-      if (source.permissionStatus !== "fixture_only") {
+      if (!processingAllowed(permissionDir, source)) {
         throw new MediaError(409, "This recording needs verified permission before processing.")
       }
       const duration = input.endSeconds - input.startSeconds
