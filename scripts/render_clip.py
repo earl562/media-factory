@@ -27,6 +27,8 @@ def load_profile(name: str) -> dict:
 
 def font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
     preferred = "/System/Library/Fonts/Supplemental/Arial Bold.ttf" if bold else "/System/Library/Fonts/Supplemental/Arial.ttf"
+    if not Path(preferred).is_file():
+        preferred = "DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf"
     return ImageFont.truetype(preferred, size=size)
 
 

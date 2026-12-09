@@ -1,11 +1,11 @@
 import { openLocalMedia } from "./server/media-context"
 import { renderNext } from "./server/media-worker"
 
+import { runRenderLoop } from "./server/render-loop"
+
 const media = openLocalMedia()
-let stopping = false
-const stop = () => {
-  stopping = true
-}
+const controller = new AbortController()
+const stop = () => controller.abort()
 process.on("SIGINT", stop)
 process.on("SIGTERM", stop)
 
@@ -14,9 +14,7 @@ try {
     await renderNext(media)
   } else {
     console.log("Media Factory render worker is ready.")
-    while (!stopping) {
-      if (!(await renderNext(media))) await Bun.sleep(1000)
-    }
+    await runRenderLoop(media, controller.signal)
   }
 } finally {
   media.store.close()

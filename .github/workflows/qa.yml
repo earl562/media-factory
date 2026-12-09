@@ -14,3 +14,9 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg zip unzip
       - run: bun install --frozen-lockfile
       - run: bun run qa
+      - run: sudo apt-get install -y fonts-dejavu-core python3-pil
+      - name: Verify single-command startup and automatic rendering over HTTP
+        run: |
+          mkdir -p samples
+          cp tests/fixtures/test-source.mp4 samples/sample_input.mp4
+          PATH="/usr/bin:$PATH" bash scripts/smoke_server.sh
