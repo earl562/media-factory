@@ -1,0 +1,16 @@
+name: Weekly replay selection
+on:
+  push:
+    branches: [pilot/weekly-deen-review]
+permissions:
+  contents: read
+jobs:
+  select:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 -m venv /tmp/replay
+          /tmp/replay/bin/pip -q install 'yt-dlp[default,curl-cffi]' curl_cffi
+          PATH="/tmp/replay/bin:$PATH" /tmp/replay/bin/python scripts/weekly_probe.py
