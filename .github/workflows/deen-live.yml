@@ -1,0 +1,28 @@
+name: DeenTheGreat live capture pilot
+on:
+  push:
+    branches: [pilot/deenthegreat-live]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium
+      - run: sudo apt-get update -qq && sudo apt-get install -y ffmpeg
+      - name: Check channel response
+        run: curl -sSL -o /dev/null --max-time 15 -w 'Channel HTTP %{http_code}\n' https://kick.com/deenthegreat
+      - name: Capture five seconds of player audio and video
+        run: node scripts/browser_capture.mjs https://kick.com/deenthegreat "$RUNNER_TEMP/deen.webm" 5
+      - name: Check decoded frames, duration and audio volume
+        run: |
+          ffprobe -v error -count_frames -show_entries stream=codec_name,width,height,nb_read_frames -of json "$RUNNER_TEMP/deen.webm" | tee "$RUNNER_TEMP/probe.json"
+          jq -e 'any(.streams[]; .width > 0 and (.nb_read_frames|tonumber)>1) and any(.streams[]; .codec_name=="opus")' "$RUNNER_TEMP/probe.json"
+          ffmpeg -hide_banner -i "$RUNNER_TEMP/deen.webm" -vn -af volumedetect -f null - 2>"$RUNNER_TEMP/volume"
+          awk '/mean_volume:/ {print; ok=($5!="-inf" && $5+0 > -55)} END {exit !ok}' "$RUNNER_TEMP/volume"
