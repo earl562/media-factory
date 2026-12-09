@@ -15,8 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
-import shutil
+import re
 import subprocess
 import sys
 import time
@@ -136,7 +135,7 @@ def start_recorder(state: ChannelState, stream_url: str, segment_seconds: int) -
         "1",
         pattern,
     ]
-    state.process = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    state.process = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True)
     state.stream_url = stream_url
     print(f"[{state.slug}] recorder started -> {state.rolling_dir}")
 
@@ -148,6 +147,7 @@ def stop_recorder(state: ChannelState) -> None:
             state.process.wait(timeout=10)
         except subprocess.TimeoutExpired:
             state.process.kill()
+            state.process.wait()
     state.process = None
 
 
@@ -161,6 +161,13 @@ def stable_segments(rolling_dir: Path, min_age_seconds: int = 4) -> list[Path]:
         except FileNotFoundError:
             pass
     return out
+
+
+def completed_segments(state: ChannelState) -> list[Path]:
+    files = sorted(state.rolling_dir.glob("seg_*.mp4"))
+    if state.process is not None and state.process.poll() is None:
+        files = files[:-1]  # The newest segment is still owned by FFmpeg.
+    return [path for path in files if path.stat().st_size]
 
 
 def prune_old_segments(rolling_dir: Path, keep_minutes: int) -> None:
@@ -219,12 +226,12 @@ def marker_triggered(slug: str) -> bool:
     return False
 
 
-def concat_segments(slug: str, segments: list[Path], reason: str) -> Path | None:
+def concat_segments(slug: str, segments: list[Path], reason: str, post_seconds: int = 0) -> Path | None:
     if not segments:
         return None
     RAW_EVENT_ROOT.mkdir(parents=True, exist_ok=True)
     TMP_ROOT.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     list_file = TMP_ROOT / f"{slug}_{stamp}_concat.txt"
     out = RAW_EVENT_ROOT / f"{slug}_{stamp}_event.mp4"
     with list_file.open("w") as f:
@@ -235,20 +242,22 @@ def concat_segments(slug: str, segments: list[Path], reason: str) -> Path | None
         check=True,
     )
     meta = out.with_suffix(".json")
-    meta.write_text(json.dumps({"slug": slug, "reason": reason, "segments": [str(s) for s in segments]}, indent=2), encoding="utf-8")
+    pending = meta.with_suffix(".pending")
+    pending.write_text(json.dumps({"slug": slug, "reason": reason, "postSeconds": post_seconds, "segments": [str(s) for s in segments]}, indent=2), encoding="utf-8")
+    pending.replace(meta)
     print(f"[{slug}] saved event clip: {out} ({reason})")
     return out
 
 
-def save_rewind_clip(state: ChannelState, pre_seconds: int, post_seconds: int, segment_seconds: int, reason: str) -> None:
+def save_rewind_clip(state: ChannelState, pre_seconds: int, post_seconds: int, segment_seconds: int, reason: str) -> Path | None:
     # Wait for post-roll so the full moment includes aftermath.
     if post_seconds > 0:
         time.sleep(post_seconds)
     cutoff = time.time() - (pre_seconds + post_seconds + segment_seconds * 2)
-    segs = [seg for seg in stable_segments(state.rolling_dir, min_age_seconds=2) if seg.stat().st_mtime >= cutoff]
+    segs = [seg for seg in completed_segments(state) if seg.stat().st_mtime >= cutoff]
     count = max(1, (pre_seconds + post_seconds) // segment_seconds)
     chosen = segs[-count:]
-    concat_segments(state.slug, chosen, reason)
+    return concat_segments(state.slug, chosen, reason, post_seconds)
 
 
 def watcher(args: argparse.Namespace) -> None:
@@ -263,47 +272,58 @@ def watcher(args: argparse.Namespace) -> None:
     print(f"Manual trigger example: touch {MARKER_ROOT}/deenthegreat.trigger")
 
     deadline = time.time() + args.run_seconds if args.run_seconds else None
-    while True:
-        if deadline and time.time() >= deadline:
-            break
-        for slug, state in states.items():
-            proc_alive = state.process is not None and state.process.poll() is None
-            if not proc_alive:
-                is_live, title, stream_url = get_live_info(slug)
-                if is_live and stream_url:
-                    state.live_title = title
-                    start_recorder(state, stream_url, args.segment_seconds)
-                else:
-                    status = "status unavailable" if is_live is None else "live, playback unavailable" if is_live else "not live"
-                    print(f"[{slug}] {status}")
-                    continue
+    try:
+        while True:
+            if deadline and time.time() >= deadline:
+                break
+            for slug, state in states.items():
+                proc_alive = state.process is not None and state.process.poll() is None
+                if not proc_alive:
+                    is_live, title, stream_url = get_live_info(slug)
+                    if is_live and stream_url:
+                        state.live_title = title
+                        start_recorder(state, stream_url, args.segment_seconds)
+                    else:
+                        status = "status unavailable" if is_live is None else "live, playback unavailable" if is_live else "not live"
+                        print(f"[{slug}] {status}")
+                        continue
 
-            prune_old_segments(state.rolling_dir, args.buffer_minutes)
+                prune_old_segments(state.rolling_dir, args.buffer_minutes)
 
-            manual = marker_triggered(slug)
-            if manual and time.time() - state.last_event_at >= args.event_cooldown:
-                state.last_event_at = time.time()
-                save_rewind_clip(state, args.pre_seconds, args.post_seconds, args.segment_seconds, "manual trigger")
-
-            if args.manual_only:
-                continue
-
-            for seg in stable_segments(state.rolling_dir):
-                if seg in state.seen_segments:
-                    continue
-                state.seen_segments.add(seg)
-                score = score_segment(seg, args.mean_volume_threshold, args.max_volume_threshold, args.min_segment_mb)
-                print(
-                    f"[{slug}] {seg.name} mean={score.mean_volume} max={score.max_volume} size={score.size_bytes/1024/1024:.1f}MB"
-                )
-                if score.triggered and time.time() - state.last_event_at >= args.event_cooldown:
+                manual = marker_triggered(slug)
+                if manual:
                     state.last_event_at = time.time()
-                    save_rewind_clip(state, args.pre_seconds, args.post_seconds, args.segment_seconds, score.reason)
+                    saved = save_rewind_clip(state, args.pre_seconds, args.post_seconds, args.segment_seconds, "manual trigger")
+                    if saved and args.once:
+                        return
+                    if not saved:
+                        (MARKER_ROOT / f"{slug}.trigger").touch()
+                        print(f"[{slug}] waiting for a completed segment")
 
-        time.sleep(args.poll_seconds)
+                if args.manual_only:
+                    continue
 
-    for state in states.values():
-        stop_recorder(state)
+                finished = completed_segments(state)
+                state.seen_segments.intersection_update(finished)
+                for seg in finished:
+                    if seg in state.seen_segments:
+                        continue
+                    state.seen_segments.add(seg)
+                    score = score_segment(seg, args.mean_volume_threshold, args.max_volume_threshold, args.min_segment_mb)
+                    print(
+                        f"[{slug}] {seg.name} mean={score.mean_volume} max={score.max_volume} size={score.size_bytes/1024/1024:.1f}MB"
+                    )
+                    if score.triggered and time.time() - state.last_event_at >= args.event_cooldown:
+                        state.last_event_at = time.time()
+                        saved = save_rewind_clip(state, args.pre_seconds, args.post_seconds, args.segment_seconds, score.reason)
+                        if saved and args.once:
+                            return
+
+            time.sleep(args.poll_seconds)
+
+    finally:
+        for state in states.values():
+            stop_recorder(state)
 
 
 def main() -> None:
@@ -320,7 +340,17 @@ def main() -> None:
     p.add_argument("--mean-volume-threshold", type=float, default=-22.0)
     p.add_argument("--max-volume-threshold", type=float, default=-3.0)
     p.add_argument("--min-segment-mb", type=float, default=18.0)
+    p.add_argument("--session", type=Path, help="Isolate this capture session and its completed events")
+    p.add_argument("--once", action="store_true", help="Stop after the first completed event")
     args = p.parse_args()
+    if any(not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", slug) for slug in args.channels):
+        p.error("Invalid Kick channel slug")
+    if args.session:
+        global ROLLING_ROOT, RAW_EVENT_ROOT, MARKER_ROOT, TMP_ROOT
+        ROLLING_ROOT = args.session / "rolling"
+        RAW_EVENT_ROOT = args.session / "events"
+        MARKER_ROOT = args.session / "markers"
+        TMP_ROOT = args.session / "tmp"
     try:
         watcher(args)
     except KeyboardInterrupt:

@@ -105,6 +105,26 @@ export const openMediaStore = (file: string, permissionDir?: string) => {
   const findJob = (id: string) =>
     db.query<RenderJob, [string]>(`SELECT ${jobFields} FROM jobs WHERE id = ?`).get(id)
 
+  const saveSource = db.transaction((source: MediaSource) => {
+    db.query(`
+        INSERT INTO sources (id, fileName, origin, permissionStatus, sha256, durationSeconds, createdAt)
+        VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (origin, fileName, sha256) DO NOTHING
+      `).run(
+      source.id,
+      source.fileName,
+      source.origin,
+      source.permissionStatus,
+      source.sha256,
+      source.durationSeconds,
+      source.createdAt,
+    )
+    return db
+      .query<MediaSource, [string, string, string]>(
+        "SELECT * FROM sources WHERE origin = ? AND fileName = ? AND sha256 = ?",
+      )
+      .get(source.origin, source.fileName, source.sha256)
+  }).immediate
+
   return {
     close: () => db.close(),
     findSource,
@@ -157,24 +177,28 @@ export const openMediaStore = (file: string, permissionDir?: string) => {
         >("SELECT * FROM feedback ORDER BY createdAt DESC, id")
         .all(),
     })),
-    saveSource: db.transaction((source: MediaSource) => {
+    saveSource,
+    importFinishedEdit: db.transaction((source: MediaSource, title: string, attemptId: string) => {
+      const inputKey = `finished-edit:${source.sha256}`
+      const prior = db
+        .query<{ id: string }, [string]>("SELECT id FROM jobs WHERE inputKey = ?")
+        .get(inputKey)
+      if (prior) return { id: prior.id, inserted: false }
+      const saved = saveSource(source)
+      if (!saved) throw new Error("Could not register the existing edit")
+      const id = crypto.randomUUID()
       db.query(`
-        INSERT INTO sources (id, fileName, origin, permissionStatus, sha256, durationSeconds, createdAt)
-        VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (origin, fileName, sha256) DO NOTHING
-      `).run(
-        source.id,
-        source.fileName,
-        source.origin,
-        source.permissionStatus,
+        INSERT INTO jobs (id, sourceId, startSeconds, endSeconds, hook, caption, inputKey,
+          rendererRevision, status, attempts, createdAt)
+        VALUES (?, ?, 0, ?, ?, '', ?, 'imported-finished-edit', 'succeeded', 0, ?)
+      `).run(id, saved.id, source.durationSeconds, title, inputKey, source.createdAt)
+      db.query("INSERT INTO artifacts VALUES (?, ?, ?, ?)").run(
+        id,
+        attemptId,
         source.sha256,
         source.durationSeconds,
-        source.createdAt,
       )
-      return db
-        .query<MediaSource, [string, string, string]>(
-          "SELECT * FROM sources WHERE origin = ? AND fileName = ? AND sha256 = ?",
-        )
-        .get(source.origin, source.fileName, source.sha256)
+      return { id, inserted: true }
     }).immediate,
     queue: db.transaction((input: RenderInput, rendererRevision: string) => {
       const source = findSource(input.sourceId)

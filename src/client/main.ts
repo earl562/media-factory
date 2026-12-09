@@ -1,2 +1,7 @@
 import "./styles.css"
-import "./app"
+
+if (location.pathname.replace(/\/$/u, "") === "/workspace") {
+  void import("./workspace")
+} else {
+  void import("./app")
+}

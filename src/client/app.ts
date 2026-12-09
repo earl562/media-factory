@@ -1,5 +1,4 @@
 import type { ApiAppState } from "../domain/api-schema"
-import type { MediaState } from "../domain/media"
 import {
   ApiRequestError,
   addChannelRequest,
@@ -8,7 +7,6 @@ import {
   getState,
   runSampleScanRequest,
 } from "./api"
-import { escapeHtml } from "./format"
 import { renderApp } from "./render"
 
 type ClientState = {
@@ -47,7 +45,6 @@ const render = (): void => {
     state: clientState.state,
   })
   bindUi(root)
-  void loadMediaQueue().catch(() => undefined)
 }
 
 const load = async (): Promise<void> => {
@@ -79,9 +76,6 @@ const bindUi = (container: HTMLElement): void => {
       const candidateId = button.getAttribute("data-candidate-id") ?? undefined
       setState({ ...clientState, selectedCandidateId: candidateId })
     })
-  }
-  for (const form of container.querySelectorAll<HTMLFormElement>('[data-form="media-review"]')) {
-    form.addEventListener("submit", submitMediaReview)
   }
 }
 
@@ -181,89 +175,3 @@ const emptyState: ApiAppState = {
 }
 
 void load()
-
-const loadMediaQueue = async (): Promise<void> => {
-  const response = await fetch("/api/media")
-  if (!response.ok || !response.headers.get("Content-Type")?.includes("application/json")) return
-  const media = (await response.json()) as MediaState
-  const panel = document.createElement("section")
-  panel.className = "panel"
-  panel.id = "media-review-queue"
-  panel.innerHTML = `<div class="panel-head"><h2>Rendered videos</h2><span class="pill info">Review exact versions</span></div>
-    <div class="rows">${
-      media.jobs
-        .map((job) => {
-          const review = media.reviews.find((item) => item.jobId === job.id)
-          const feedback = media.feedback.filter((item) => item.jobId === job.id)
-          return `<article class="draft-row">
-      <div><strong>${escapeHtml(job.hook)}</strong><span>${escapeHtml(job.status)} · fixture / local workflow</span></div>
-      ${job.status === "succeeded" ? `<video controls preload="metadata" style="width:100%;max-height:520px" src="/api/media/jobs/${encodeURIComponent(job.id)}/video"></video>` : ""}
-      ${job.error ? `<p>${escapeHtml(job.error)}</p>` : ""}
-      ${
-        job.status === "succeeded"
-          ? `<form class="review-form" data-form="media-review" data-job-id="${escapeHtml(job.id)}">
-        <label><span class="field-label">Hook</span><input name="hook" maxlength="80" required value="${escapeHtml(review?.hook ?? job.hook)}" /></label>
-        <label><span class="field-label">Caption</span><input name="caption" maxlength="90" value="${escapeHtml(review?.caption ?? job.caption)}" /></label>
-        <fieldset><legend>Intended destinations</legend>
-          <label><input type="checkbox" name="destination" value="youtube_shorts" ${!review || review.destinations.includes("youtube_shorts") ? "checked" : ""}/> YouTube Shorts</label>
-          <label><input type="checkbox" name="destination" value="tiktok" ${!review || review.destinations.includes("tiktok") ? "checked" : ""}/> TikTok</label>
-        </fieldset>
-        <label><span class="field-label">Feedback / review note</span><textarea name="note" maxlength="2000" placeholder="What should change?">${escapeHtml(review?.note ?? "")}</textarea></label>
-        <div class="review-actions">
-          <button class="button primary" type="submit" data-decision="approved">Approve this version</button>
-          <button class="button secondary" type="submit" data-decision="changes_requested">Request changes</button>
-          <button class="button secondary" type="submit" data-decision="rejected">Reject</button>
-          ${review?.decision === "approved" ? `<a class="button secondary" href="/api/media/jobs/${encodeURIComponent(job.id)}/package">Download approved package</a>` : ""}
-        </div>
-        <p class="review-status">${review ? `Latest decision: ${escapeHtml(review.decision)} · revision ${escapeHtml(review.revisionSha256.slice(0, 12))}` : "Not reviewed"}</p>
-        ${feedback.map((item) => `<p class="feedback-note"><strong>${escapeHtml(item.createdAt)}</strong> ${escapeHtml(item.note)}</p>`).join("")}
-      </form>`
-          : ""
-      }
-    </article>`
-        })
-        .join("") || '<div class="empty">No render jobs yet.</div>'
-    }</div>`
-  root.querySelector("#media-review-queue")?.replaceWith(panel)
-  if (!root.querySelector("#media-review-queue"))
-    root.querySelector(".queue-column")?.prepend(panel)
-  for (const form of panel.querySelectorAll<HTMLFormElement>('[data-form="media-review"]')) {
-    form.addEventListener("submit", submitMediaReview)
-  }
-}
-
-const submitMediaReview = async (event: SubmitEvent): Promise<void> => {
-  event.preventDefault()
-  const form = event.currentTarget
-  if (!(form instanceof HTMLFormElement)) return
-  const jobId = form.getAttribute("data-job-id")
-  const submitter = event.submitter
-  const decision =
-    submitter instanceof HTMLButtonElement ? submitter.getAttribute("data-decision") : undefined
-  const video = form.closest("article")?.querySelector("video")
-  const videoPath = video instanceof HTMLVideoElement ? new URL(video.src).pathname : ""
-  const sha = await fetch(videoPath, { method: "HEAD" }).then((r) =>
-    r.headers.get("X-Artifact-SHA256"),
-  )
-  if (!jobId || !decision || !sha) return
-  const data = new FormData(form)
-  const response = await fetch(`/api/media/jobs/${encodeURIComponent(jobId)}/review`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      artifactSha256: sha,
-      decision,
-      hook: String(data.get("hook") ?? ""),
-      caption: String(data.get("caption") ?? ""),
-      destinations: data.getAll("destination"),
-      note: String(data.get("note") ?? ""),
-      reviewer: "Earl Perry",
-    }),
-  })
-  if (!response.ok) {
-    const body = (await response.json().catch(() => ({}))) as { error?: string }
-    window.alert(body.error ?? "Review could not be saved.")
-    return
-  }
-  await loadMediaQueue()
-}

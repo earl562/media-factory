@@ -23,6 +23,7 @@ export const renderApp = (model: ViewModel): string => {
         </div>
       </div>
       <nav class="nav" aria-label="Workflow">
+        <a href="/workspace">Edited shorts</a>
         <a href="#channels">Channels</a>
         <a href="#moments">Moments</a>
         <a href="#drafts">Drafts</a>
@@ -36,6 +37,7 @@ export const renderApp = (model: ViewModel): string => {
           <h1>Clip queue for Deen and Kick streamers</h1>
         </div>
         <div class="toolbar">
+          <a class="button secondary" href="/workspace">Open shorts workspace</a>
           <button class="button secondary" data-action="sample-scan" ${model.busy ? "disabled" : ""}>Run sample scan</button>
           <button class="button primary" data-action="export" ${model.busy ? "disabled" : ""}>Export package</button>
         </div>

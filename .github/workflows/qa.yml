@@ -20,13 +20,14 @@ jobs:
           mkdir -p samples
           cp tests/fixtures/test-source.mp4 samples/sample_input.mp4
           PATH="/usr/bin:$PATH" bash scripts/smoke_server.sh
-      - run: bunx playwright install --with-deps chromium
-      - name: Verify browser playback, capture, and desktop edit
+      - name: Ensure Chrome is available for H.264 playback
+        run: command -v google-chrome || bunx playwright install --with-deps chrome
+      - name: Verify desktop rolling capture and saved workspace feedback
         run: PATH="/usr/bin:$PATH" xvfb-run -a bash scripts/smoke_browser.sh
         env:
-          BROWSER_SMOKE_PREVIEW: browser-smoke.mp4
+          ROLLING_SMOKE_PREVIEW: rolling-smoke.mp4
       - uses: actions/upload-artifact@v4
         with:
-          name: browser-editor-preview
-          path: browser-smoke.mp4
+          name: rolling-editor-preview
+          path: rolling-smoke.mp4
           retention-days: 7

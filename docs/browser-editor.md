@@ -1,31 +1,23 @@
-### Watch a Kick player and edit locally
+# Media Factory desktop and review workspace
 
-Install the project's Bun dependencies, the Playwright Chromium browser
-(`bunx playwright install chromium`), FFmpeg with ffprobe, Node.js, and the
-Python dependencies in requirements.txt. On Linux install DejaVu fonts.
+Install Bun dependencies with `bun install --frozen-lockfile`. The desktop recorder
+uses Python with Tk, yt-dlp on PATH, FFmpeg with ffprobe, and the rendering
+dependencies in requirements.txt. Linux also needs DejaVu fonts.
 
-Launch the desktop window with `bun run desktop` (requires Python with Tk).
-Enter a Kick channel, select the local-edit permission basis, and start capture.
+1. Run `bun run desktop`. This builds the web workspace and opens the desktop controls.
+2. Enter the Kick channel, desired short length, and evidence of local editing permission.
+3. Start watching. The rolling recorder uses yt-dlp for discovery and FFmpeg to
+   keep a rewind buffer. Use the moment button to mark an event yourself, or
+   wait for the configured audio or segment-size trigger.
+4. A completed event enters the edit queue. The recorder can continue capturing
+   while the editor renders. Stop ends capture and lets completed events finish editing.
+5. Choose **Open workspace** to play edited shorts and save feedback against the
+   selected video revision. You can also run `bun run build && bun run start`
+   and visit http://127.0.0.1:3000/workspace. The desktop and server must use the same
+   MEDIA_FACTORY_DATA_DIR when one is set.
 
-For command-line use with footage you own or have creator authorization to edit, run the following
-with the actual channel URL and the evidence for that permission.
+The separate `bun run watch` CLI retains its browser-player capture mode.
 
-```sh
-bun run watch --url https://kick.com/CHANNEL --seconds 30 \
-  --basis creator_authorized --evidence "REFERENCE_TO_PERMISSION" --once
-```
-
-The browser captures a playing segment with audio. The local desktop process
-converts it to MP4, registers it, and uses the existing editor to produce a
-vertical clip. The command prints the finished video path. Open the local
-review desk with `bun run start` to review the result. Remove `--once` to
-repeat until Ctrl-C. Capture pauses during conversion and rendering, so this
-mode samples a channel in intervals. Each successful interval keeps a source
-and an edit on disk. The watcher never submits either to a publishing service.
-
-For API-backed discovery, configure KICK_APP_ACCESS_TOKEN in the environment
-used to launch the desktop app. Each Kick capture first checks the requested
-channel through the official channels endpoint. Only a matching live channel
-proceeds to browser recording. Repeat mode checks again after a failed lookup
-or an offline result. Without a token the watcher opens the player directly.
-Postiz is independent of recording.
+To add an already finished portrait MP4 (H.264/AAC, up to 60 seconds), run
+`bun run src/import-edits.ts exports/your-short.mp4`. The workspace saves the
+original edit as a reviewable version and recognizes the same file on reimport.
