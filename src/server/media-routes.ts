@@ -95,7 +95,7 @@ export const mediaRoutes = ({ store, projectRoot, dataDir }: MediaContext) => {
     }
     const packageDir = join(dataDir, "packages")
     await mkdir(packageDir, { recursive: true, mode: 0o700 })
-    const output = join(packageDir, `${id}-${review.revisionSha256}.zip`)
+    const output = join(packageDir, `${id}-${review.id}.zip`)
     const temp = await mkdtemp(join(packageDir, ".package-"))
     try {
       const metadata = {
@@ -126,6 +126,9 @@ export const mediaRoutes = ({ store, projectRoot, dataDir }: MediaContext) => {
         throw new MediaError(503, `Could not create the reviewed package: ${stderr.slice(0, 300)}`)
     } finally {
       await rm(temp, { recursive: true, force: true })
+    }
+    if (store.latestReview(id)?.id !== review.id) {
+      throw new MediaError(409, "The review changed during export. Reload the current decision.")
     }
     return new Response(Bun.file(output), {
       headers: {

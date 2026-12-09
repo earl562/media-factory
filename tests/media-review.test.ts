@@ -74,6 +74,7 @@ test("review approval is bound to an immutable render and exports that video wit
     expect(mediaResult.status).toBe(0)
     expect(mediaResult.stdout).toEqual(output)
 
+    const pendingExport = app.request(`/api/media/jobs/${job.id}/package`)
     const changed = await jsonPost(app, `/api/media/jobs/${job.id}/review`, {
       artifactSha256,
       decision: "changes_requested",
@@ -84,6 +85,8 @@ test("review approval is bound to an immutable render and exports that video wit
       reviewer: "Earl Perry",
     })
     expect(changed.status).toBe(201)
+    expect((await pendingExport).status).toBe(409)
+    expect(store.list().reviews[0]?.decision).toBe("changes_requested")
     expect((await app.request(`/api/media/jobs/${job.id}/package`)).status).toBe(409)
     expect((await app.request(`/api/media/jobs/${job.id}/review`)).status).toBe(200)
   } finally {

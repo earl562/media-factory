@@ -143,7 +143,7 @@ export const openMediaStore = (file: string) => {
         .query<RenderJob, []>(`SELECT ${jobFields} FROM jobs ORDER BY createdAt DESC, id`)
         .all(),
       reviews: db
-        .query<ReviewRow, []>("SELECT * FROM reviews ORDER BY createdAt DESC, id")
+        .query<ReviewRow, []>("SELECT * FROM reviews ORDER BY rowid DESC")
         .all()
         .map((review) => ({
           ...review,
@@ -270,7 +270,7 @@ export const openMediaStore = (file: string) => {
     latestReview: (id: string) => {
       const review = db
         .query<ReviewRow, [string]>(
-          "SELECT * FROM reviews WHERE jobId = ? ORDER BY createdAt DESC, id DESC LIMIT 1",
+          "SELECT * FROM reviews WHERE jobId = ? ORDER BY rowid DESC LIMIT 1",
         )
         .get(id)
       return review
