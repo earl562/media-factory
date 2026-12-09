@@ -20,7 +20,7 @@ test("reopens durable jobs and keeps prototype records out of the media queue", 
   mkdirSync(join(root, "recordings"))
   mkdirSync(join(root, "samples"))
   const fixture = join(root, "samples", "sample_input.mp4")
-  copyFileSync(resolve("samples/sample_input.mp4"), fixture)
+  copyFileSync(resolve("tests/fixtures/test-source.mp4"), fixture)
   copyFileSync(fixture, join(root, "recordings", "creator.mp4"))
   symlinkSync(fixture, join(root, "recordings", "outside.mp4"))
   try {
