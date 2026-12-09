@@ -20,3 +20,6 @@ jobs:
           mkdir -p samples
           cp tests/fixtures/test-source.mp4 samples/sample_input.mp4
           PATH="/usr/bin:$PATH" bash scripts/smoke_server.sh
+      - run: bunx playwright install --with-deps chromium
+      - name: Verify browser playback, capture, and desktop edit
+        run: PATH="/usr/bin:$PATH" xvfb-run -a bash scripts/smoke_browser.sh
