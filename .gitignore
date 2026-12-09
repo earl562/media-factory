@@ -1,0 +1,51 @@
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+
+# Runtime databases, credentials, and local environment
+.env
+.env.*
+!.env.example
+data/
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+*.log
+postiz-local/.env
+
+# Private/local media and generated outputs
+recordings/
+exports/
+clips/
+tmp/
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.wav
+*.mp3
+*.zip
+*.png
+*.jpg
+*.jpeg
+*.webp
+
+# Local caches and machine-specific files
+.omo/
+.codegraph
+.codex/
+.aws/
+.agents/
+.DS_Store
+**/.DS_Store
+__pycache__/
+*.py[cod]
+
+# Include the owned deterministic fixture and first-party brand source assets.
+!samples/
+!samples/sample_input.mp4
+!branding/
+!branding/youtube/
+!branding/youtube/*.png
