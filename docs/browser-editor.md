@@ -4,7 +4,10 @@ Install the project's Bun dependencies, the Playwright Chromium browser
 (`bunx playwright install chromium`), FFmpeg with ffprobe, Node.js, and the
 Python dependencies in requirements.txt. On Linux install DejaVu fonts.
 
-For footage you own or have creator authorization to edit, run the following
+Launch the desktop window with `bun run desktop` (requires Python with Tk).
+Enter a Kick channel, select the local-edit permission basis, and start capture.
+
+For command-line use with footage you own or have creator authorization to edit, run the following
 with the actual channel URL and the evidence for that permission.
 
 ```sh
