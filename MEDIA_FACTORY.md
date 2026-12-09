@@ -1,3 +1,3 @@
 # Media Factory
 
-Local tools for rendering vertical clips, reviewing revisions and exporting approved media. Publication requires separate approval of the final clip and its destinations.
+Local vertical clip rendering and editorial review. Production publication requires approval of the final clip and its destinations.

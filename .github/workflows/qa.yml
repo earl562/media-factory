@@ -1,0 +1,33 @@
+name: Application QA
+on: [pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg zip unzip
+      - run: bun install --frozen-lockfile
+      - run: bun run qa
+      - run: sudo apt-get install -y fonts-dejavu-core python3-pil python3-tk
+      - name: Verify single-command startup and automatic rendering over HTTP
+        run: |
+          mkdir -p samples
+          cp tests/fixtures/test-source.mp4 samples/sample_input.mp4
+          PATH="/usr/bin:$PATH" bash scripts/smoke_server.sh
+      - name: Ensure Chrome is available for H.264 playback
+        run: command -v google-chrome || bunx playwright install --with-deps chrome
+      - name: Verify desktop rolling capture and saved workspace feedback
+        run: PATH="/usr/bin:$PATH" xvfb-run -a bash scripts/smoke_browser.sh
+        env:
+          ROLLING_SMOKE_PREVIEW: rolling-smoke.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rolling-editor-preview
+          path: rolling-smoke.mp4
+          retention-days: 7

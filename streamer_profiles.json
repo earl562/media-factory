@@ -1,0 +1,48 @@
+{
+  "local": {
+    "display_name": "Local recording",
+    "brand_label": "LOCKIN",
+    "brand_text": "LOCAL EDIT",
+    "accent_color": "ffffff"
+  },
+  "fixture": {
+    "display_name": "Synthetic test video",
+    "brand_label": "TEST",
+    "brand_text": "SYNTHETIC TEST FOOTAGE",
+    "accent_color": "ffffff"
+  },
+  "deenthegreat": {
+    "display_name": "DeenTheGreat",
+    "kick_url": "kick.com/deenthegreat",
+    "brand_text": "KICK.COM/DEENTHEGREAT",
+    "hashtags": [
+      "#deenthegreat",
+      "#kickclips",
+      "#kickstreaming",
+      "#adrienbroner",
+      "#ab",
+      "#streamerclips",
+      "#trending",
+      "#shorts"
+    ],
+    "top_box_color": "white",
+    "accent_color": "00ff2a"
+  },
+  "ab": {
+    "display_name": "Adrien Broner",
+    "kick_url": "kick.com/adrienbroner",
+    "brand_text": "KICK.COM/ADRIENBRONER",
+    "hashtags": [
+      "#adrienbroner",
+      "#ab",
+      "#boxing",
+      "#kickclips",
+      "#kickstreaming",
+      "#streamerclips",
+      "#trending",
+      "#shorts"
+    ],
+    "top_box_color": "white",
+    "accent_color": "00ff2a"
+  }
+}
