@@ -51,6 +51,11 @@ async function run(args: string[], timeout: number) {
 }
 
 async function captureAndEdit() {
+  if (!local && (Bun.env["KICK_APP_ACCESS_TOKEN"] || Bun.env["KICK_ACCESS_TOKEN"])) {
+    const slug = url.pathname.replace(/^\/|\/$/gu, "")
+    await run(["python3", join(media.projectRoot, "scripts/kick_status.py"), slug], 20_000)
+    if (stopping) return
+  }
   const temp = await mkdtemp(join(recordings, ".capture-"))
   const fileName = `browser-${crypto.randomUUID()}.mp4`
   try {

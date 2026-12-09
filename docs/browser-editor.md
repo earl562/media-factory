@@ -22,3 +22,10 @@ review desk with `bun run start` to review the result. Remove `--once` to
 repeat until Ctrl-C. Capture pauses during conversion and rendering, so this
 mode samples a channel in intervals. Each successful interval keeps a source
 and an edit on disk. The watcher never submits either to a publishing service.
+
+For API-backed discovery, configure KICK_APP_ACCESS_TOKEN in the environment
+used to launch the desktop app. Each Kick capture first checks the requested
+channel through the official channels endpoint. Only a matching live channel
+proceeds to browser recording. Repeat mode checks again after a failed lookup
+or an offline result. Without a token the watcher opens the player directly.
+Postiz is independent of recording.
